@@ -1,0 +1,19 @@
+{
+  "name": "cadencia-fase2",
+  "version": "2.0.0",
+  "description": "Cadência — Fase 2: aplicação em modo texto sobre banco NoSQL de documentos (MongoDB)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/index.mjs",
+    "banco:criar": "node scripts/banco.mjs criar",
+    "banco:carregar": "node scripts/banco.mjs carregar",
+    "banco:status": "node scripts/banco.mjs status"
+  },
+  "dependencies": {
+    "mongodb": "^6.22.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
