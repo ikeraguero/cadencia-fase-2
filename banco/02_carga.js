@@ -1,11 +1,3 @@
-// Cadência — Fase 2: dados de exemplo (executar com mongosh, depois do 01_criacao.js)
-//
-//   mongosh "mongodb://localhost:27017/?directConnection=true" --file banco/02_carga.js
-//
-// Os mesmos dados do sql/02_carga.sql da Fase 1, com datas relativas a hoje.
-// "Hoje" é a data local da máquina; quem chama pode fixá-la antes do arquivo:
-//   mongosh ... --eval "var HOJE_ISO = '2026-11-09'" --file banco/02_carga.js
-
 const banco = db.getSiblingDB(typeof NOME_BANCO !== 'undefined' ? NOME_BANCO : 'cadencia');
 
 function hojeLocal() {
@@ -13,19 +5,16 @@ function hojeLocal() {
   return new Date(Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate()));
 }
 
-// As datas são gravadas como BSON Date à meia-noite UTC.
 const HOJE = typeof HOJE_ISO !== 'undefined' ? new Date(HOJE_ISO + 'T00:00:00Z') : hojeLocal();
-const dia = (n) => new Date(HOJE.getTime() + n * 86400000);           // CURRENT_DATE + n
+const dia = (n) => new Date(HOJE.getTime() + n * 86400000);
 const data = (iso) => new Date(iso + 'T00:00:00Z');
 const arred = (x, casas) => Math.round((x + Number.EPSILON) * 10 ** casas) / 10 ** casas;
 
-// Equivalente ao TRUNCATE ... RESTART IDENTITY.
 for (const nome of ['inscricoes', 'treinos', 'recordes', 'planos', 'equipamentos', 'percursos',
                     'provas', 'tipos_treino', 'treinadores', 'corredores', 'contadores']) {
   banco.getCollection(nome).deleteMany({});
 }
 
-// ─── Catálogo de tipos de treino ──────────────────────────────────────────────
 banco.tipos_treino.insertMany([
   { _id: 1, nome: 'Regenerativo',   descricao: 'Rodagem leve para recuperação ativa',            intensidade: 1 },
   { _id: 2, nome: 'Longo',          descricao: 'Volume prolongado em intensidade moderada',      intensidade: 3 },
@@ -37,7 +26,6 @@ banco.tipos_treino.insertMany([
 ]);
 const TIPOS = Object.fromEntries(banco.tipos_treino.find().toArray().map((t) => [t._id, t]));
 
-// ─── Corredores (senha dos dois: cadencia — formato scrypt:<sal>:<hash>) ──────
 banco.corredores.insertMany([
   {
     _id: 1, nome: 'Iker Aguero', email: 'iker@exemplo.com',
@@ -53,7 +41,6 @@ banco.corredores.insertMany([
   },
 ]);
 
-// ─── Treinadores ──────────────────────────────────────────────────────────────
 banco.treinadores.insertMany([
   { _id: 1, nome: 'Ana Ribeiro', cref: '012345-G/SC', email: 'ana.ribeiro@ritmolivre.com.br',
     telefone: '(48) 99811-4420', assessoria: 'Equipe Ritmo Livre',
@@ -66,7 +53,6 @@ banco.treinadores.insertMany([
     especialidade: 'Iniciantes e retomada pós-lesão', ativo: false },
 ]);
 
-// ─── Percursos ────────────────────────────────────────────────────────────────
 banco.percursos.insertMany([
   { _id: 1, id_corredor: 1, nome: 'Volta da Lagoa', distancia_km: 14, terreno: 'Asfalto',
     ganho_elevacao_m: 180, cidade: 'Florianópolis', referencia: 'Praça da Lagoa da Conceição', ativo: true },
@@ -82,7 +68,6 @@ banco.percursos.insertMany([
     ganho_elevacao_m: 25, cidade: 'Florianópolis', referencia: 'Entrada principal', ativo: true },
 ]);
 
-// ─── Equipamentos ─────────────────────────────────────────────────────────────
 banco.equipamentos.insertMany([
   { _id: 1, id_corredor: 1, marca: 'Asics', modelo: 'Gel-Nimbus 26', tipo: 'Tênis',
     data_aquisicao: dia(-200), vida_util_km: 800, aposentado: false, observacao: 'Rodagem e treinos longos' },
@@ -98,7 +83,6 @@ banco.equipamentos.insertMany([
     data_aquisicao: dia(-90), vida_util_km: 650, aposentado: false, observacao: null },
 ]);
 
-// ─── Planos (o cronograma do plano 2 é preenchido logo abaixo) ────────────────
 banco.planos.insertMany([
   { _id: 1, id_corredor: 1, id_treinador: 1, nome: 'Base aeróbica 2026',
     objetivo: 'Construir volume antes do ciclo específico',
@@ -117,7 +101,6 @@ banco.planos.insertMany([
     cronograma: [] },
 ]);
 
-// ─── Provas ───────────────────────────────────────────────────────────────────
 banco.provas.insertMany([
   { _id: 1, nome: 'Volta à Ilha 5K', data_prova: dia(-112), distancia_km: 5,
     cidade: 'Florianópolis', uf: 'SC', organizador: 'Ilha Running' },
@@ -129,12 +112,10 @@ banco.provas.insertMany([
     cidade: 'Porto Alegre', uf: 'RS', organizador: 'Unimed POA' },
 ]);
 
-// ─── Cronograma do plano 2: 12 semanas × 3 treinos por semana ─────────────────
-// semana-tipo: [dia_offset, id_percurso, id_tipo_treino, km, pace_alvo]
 const SEMANA_TIPO_PLANO_2 = [
-  [2, 2, 1, 6.0, 375],    // terça  · Beira-Mar Norte · Regenerativo
-  [4, 4, 3, 8.0, 286],    // quinta · Pista do CDS    · Intervalado
-  [6, 1, 2, 14.0, 348],   // sábado · Volta da Lagoa  · Longo
+  [2, 2, 1, 6.0, 375],
+  [4, 4, 3, 8.0, 286],
+  [6, 1, 2, 14.0, 348],
 ];
 const cronograma = [];
 for (let semana = 0; semana <= 11; semana++) {
@@ -153,11 +134,9 @@ for (let semana = 0; semana <= 11; semana++) {
 }
 banco.planos.updateOne({ _id: 2 }, { $push: { cronograma: { $each: cronograma } } });
 
-// ─── Treinos executados ───────────────────────────────────────────────────────
 const treinos = [];
 const novoTreino = (campos) => treinos.push({ _id: treinos.length + 1, equipamentos: [], ...campos });
 
-// do cronograma do plano 2 — os últimos 5 dias ficam sem treino, para demonstrar o registro
 for (const s of cronograma) {
   const id = s.id_treino_planejado;
   if (!(s.data_planejada < dia(-5)) || id % 4 === 0) {
@@ -180,13 +159,11 @@ for (const s of cronograma) {
   });
 }
 
-// plano 1: ciclo antigo, treinos com plano mas sem treino planejado
-// semana-tipo: [dia_offset, id_percurso, id_tipo_treino, km, pace, esforço]
 const SEMANA_TIPO_PLANO_1 = [
-  [1, 2, 1, 6.0, 380, 3],    // segunda · Beira-Mar      · Regenerativo
-  [3, 4, 4, 8.0, 300, 7],    // quarta  · Pista do CDS   · Tempo run
-  [5, 2, 1, 6.0, 378, 3],    // sexta   · Beira-Mar      · Regenerativo
-  [0, 1, 2, 12.0, 355, 6],   // domingo · Volta da Lagoa · Longo
+  [1, 2, 1, 6.0, 380, 3],
+  [3, 4, 4, 8.0, 300, 7],
+  [5, 2, 1, 6.0, 378, 3],
+  [0, 1, 2, 12.0, 355, 6],
 ];
 for (let semana = 0; semana <= 7; semana++) {
   for (const [offset, idPercurso, idTipo, km, pace, esforco] of SEMANA_TIPO_PLANO_1) {
@@ -205,8 +182,6 @@ for (let semana = 0; semana <= 7; semana++) {
   }
 }
 
-// treinos avulsos, fora de qualquer plano
-// [id_corredor, id_plano, id_percurso, id_tipo, dias atrás, km, segundos, esforço, observação]
 for (const [corredor, plano, percurso, tipo, atras, km, seg, esforco, obs] of [
   [1, null, 3, 5, 5, 10.2, 4100, 6, 'Trilha em ritmo livre'],
   [1, null, 2, 1, 12, 6.0, 2328, 3, null],
@@ -221,29 +196,26 @@ for (const [corredor, plano, percurso, tipo, atras, km, seg, esforco, obs] of [
   });
 }
 
-// Equipamentos usados em cada treino (a antiga associativa treino_equipamento),
-// embutidos no próprio treino com a quilometragem lançada em cada item.
 for (const t of treinos) {
   const usar = (idEquipamento) =>
     t.equipamentos.push({ id_equipamento: idEquipamento, km_atribuidos: t.distancia_km });
   const tipo = TIPOS[t.id_tipo_treino];
   if (t.id_corredor === 1) {
     if (t.id_plano === 1) {
-      usar(3);                                                        // tênis antigo
+      usar(3);
     } else {
-      usar(['Regenerativo', 'Longo'].includes(tipo.nome) ? 1 : 2);    // tênis de rodagem ou de ritmo
+      usar(['Regenerativo', 'Longo'].includes(tipo.nome) ? 1 : 2);
     }
-    usar(4);                                                          // relógio em todos
+    usar(4);
     if (tipo.intensidade === 5) {
-      usar(5);                                                        // cinta só nos fortes
+      usar(5);
     }
   } else {
-    usar(6);                                                          // corredora 2, com o próprio tênis
+    usar(6);
   }
 }
 banco.treinos.insertMany(treinos);
 
-// Fecha o cronograma: cumprido quem tem treino, perdido quem venceu sem treino.
 banco.planos.updateOne(
   { _id: 2 },
   { $set: { 'cronograma.$[s].status': 'Cumprida' } },
@@ -255,7 +227,6 @@ banco.planos.updateOne(
   { arrayFilters: [{ 's.data_planejada': { $lt: dia(-5) }, 's.status': 'Prescrita' }] },
 );
 
-// ─── Inscrições em provas ─────────────────────────────────────────────────────
 const inscricao = (id, corredor, prova, plano, atras, valor, peito, categoria, status, tempo, geral, cat) => ({
   _id: id, id_corredor: corredor, id_prova: prova, id_plano: plano, data_inscricao: dia(-atras),
   valor_pago: valor, numero_peito: peito, categoria, status,
@@ -269,7 +240,6 @@ banco.inscricoes.insertMany([
   inscricao(5, 2, 2, 3, 70, 119.9, '3092', 'F 30-34', 'Concluído', 3190, 412, 38),
 ]);
 
-// ─── Recordes pessoais ────────────────────────────────────────────────────────
 banco.recordes.insertMany([
   { _id: 1, id_corredor: 1, id_prova: 1, distancia_km: 5, melhor_tempo_seg: 1385, data_registro: dia(-112) },
   { _id: 2, id_corredor: 1, id_prova: 2, distancia_km: 10, melhor_tempo_seg: 2874, data_registro: dia(-42) },
@@ -277,7 +247,6 @@ banco.recordes.insertMany([
   { _id: 4, id_corredor: 2, id_prova: 2, distancia_km: 10, melhor_tempo_seg: 3190, data_registro: dia(-42) },
 ]);
 
-// ─── Contadores: o próximo _id de cada coleção continua de onde a carga parou ──
 const maiorId = (nome) => banco.getCollection(nome).find({}, { _id: 1 }).sort({ _id: -1 }).limit(1)
   .toArray()[0]?._id ?? 0;
 for (const nome of ['corredores', 'treinadores', 'tipos_treino', 'percursos', 'equipamentos',

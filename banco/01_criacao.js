@@ -1,25 +1,9 @@
-// Cadência — Fase 2: criação do banco (MongoDB 7+, executar com mongosh)
-//
-//   mongosh "mongodb://localhost:27017/?directConnection=true" --file banco/01_criacao.js
-//
-// Equivale ao sql/01_schema.sql da Fase 1. Cada tabela virou uma coleção com
-// validador $jsonSchema (o papel dos CHECK / NOT NULL / tipos) e índices
-// (o papel das PRIMARY KEY, UNIQUE e índices de apoio).
-//
-// Duas tabelas associativas da Fase 1 deixaram de ser coleções e passaram a
-// viver DENTRO de outro documento:
-//   treino_planejado    → array "cronograma" dentro de cada documento de planos
-//   treino_equipamento  → array "equipamentos" dentro de cada documento de treinos
-// O porquê de cada escolha está em docs/modelo-de-dados.md.
-
 const banco = db.getSiblingDB(typeof NOME_BANCO !== 'undefined' ? NOME_BANCO : 'cadencia');
 
-// Equivalente ao DROP TABLE ... CASCADE: apaga coleções, views e índices.
 banco.dropDatabase();
 
-// Atalhos para os tipos BSON usados nos validadores.
 const INTEIRO = { bsonType: 'int' };
-const NUMERO = { bsonType: 'number' };            // int, long, double ou decimal
+const NUMERO = { bsonType: 'number' };
 const DATA = { bsonType: 'date' };
 const BOOL = { bsonType: 'bool' };
 const texto = (max) => ({ bsonType: 'string', minLength: 1, maxLength: max });
@@ -37,7 +21,6 @@ function criar(nome, propriedades, obrigatorios, regrasExtras) {
       properties: { _id: INTEIRO, ...propriedades },
     },
   };
-  // Regras que envolvem mais de um campo (os CHECK de tabela da Fase 1).
   const validador = regrasExtras ? { $and: [esquema, ...regrasExtras] } : esquema;
   banco.createCollection(nome, {
     validator: validador,
@@ -47,18 +30,11 @@ function criar(nome, propriedades, obrigatorios, regrasExtras) {
   print(`  coleção ${nome}`);
 }
 
-// ─── Gerador de identificadores ───────────────────────────────────────────────
-// Substitui o SERIAL: um documento por coleção, com o último _id entregue.
-// A aplicação faz findOneAndUpdate({ _id: 'treinos' }, { $inc: { seq: 1 } }).
 criar('contadores', {
   _id: { bsonType: 'string' },
   seq: INTEIRO,
 }, ['seq']);
 
-// ─── ENTIDADES ────────────────────────────────────────────────────────────────
-
-// corredor — a meta virou um subdocumento: ou tem os dois campos, ou é null
-// (equivale ao CHECK ck_corredor_meta_completa).
 criar('corredores', {
   nome: texto(120),
   email: texto(160),
@@ -116,9 +92,6 @@ criar('equipamentos', {
 }, ['id_corredor', 'marca', 'modelo', 'tipo', 'data_aquisicao', 'vida_util_km',
     'aposentado', 'observacao']);
 
-// plano — leva embutido o seu cronograma (a antiga tabela treino_planejado).
-// O treino planejado só existe dentro de um plano: apagar o plano apaga o
-// cronograma junto, sem precisar de ON DELETE CASCADE.
 const TREINO_PLANEJADO = {
   bsonType: 'object',
   required: ['id_treino_planejado', 'id_percurso', 'id_tipo_treino', 'data_planejada',
@@ -147,11 +120,9 @@ criar('planos', {
   cronograma: { bsonType: 'array', items: TREINO_PLANEJADO },
 }, ['id_corredor', 'id_treinador', 'nome', 'objetivo', 'data_inicio', 'data_fim',
     'descricao', 'cronograma'], [
-  // ck_plano_periodo: data_fim IS NULL OR data_fim >= data_inicio
   { $expr: { $or: [{ $eq: ['$data_fim', null] }, { $gte: ['$data_fim', '$data_inicio'] }] } },
 ]);
 
-// prova — compartilhada entre corredores.
 criar('provas', {
   nome: texto(140),
   data_prova: DATA,
@@ -169,11 +140,6 @@ criar('recordes', {
   data_registro: DATA,
 }, ['id_corredor', 'id_prova', 'distancia_km', 'melhor_tempo_seg', 'data_registro']);
 
-// ─── ASSOCIATIVAS ─────────────────────────────────────────────────────────────
-
-// treino — corredor × plano × percurso × treino planejado × tipo de treino.
-// Leva embutidos os equipamentos usados (a antiga tabela treino_equipamento):
-// apagar o treino apaga os vínculos junto.
 criar('treinos', {
   id_corredor: INTEIRO,
   id_plano: opcional(INTEIRO),
@@ -201,7 +167,6 @@ criar('treinos', {
     'data_treino', 'distancia_km', 'duracao_seg', 'percepcao_esforco', 'observacao',
     'equipamentos']);
 
-// inscricao — corredor × prova × plano.
 criar('inscricoes', {
   id_corredor: INTEIRO,
   id_prova: INTEIRO,
@@ -216,13 +181,8 @@ criar('inscricoes', {
   colocacao_categoria: opcional(positivo(INTEIRO)),
 }, ['id_corredor', 'id_prova', 'id_plano', 'data_inscricao', 'valor_pago', 'numero_peito',
     'categoria', 'status', 'tempo_liquido_seg', 'colocacao_geral', 'colocacao_categoria'], [
-  // ck_inscricao_resultado: concluído <=> tem tempo
   { $expr: { $eq: [{ $eq: ['$status', 'Concluído'] }, { $ne: ['$tempo_liquido_seg', null] }] } },
 ]);
-
-// ─── ÍNDICES ──────────────────────────────────────────────────────────────────
-// Unicidade (as UNIQUE da Fase 1). Onde a coluna aceitava NULL, o índice é
-// parcial: no MongoDB, null também conta como valor repetido.
 
 print('');
 const indice = (colecao, chaves, opcoes) => {
@@ -230,7 +190,6 @@ const indice = (colecao, chaves, opcoes) => {
   print(`  índice ${opcoes.name}`);
 };
 
-// e-mail único sem diferenciar maiúsculas (collation de força 2)
 indice('corredores', { email: 1 }, {
   name: 'uq_corredor_email', unique: true, collation: { locale: 'pt', strength: 2 },
 });
@@ -243,21 +202,18 @@ indice('planos', { id_corredor: 1, nome: 1 }, { name: 'uq_plano_nome', unique: t
 indice('provas', { nome: 1, data_prova: 1 }, { name: 'uq_prova', unique: true });
 indice('recordes', { id_corredor: 1, distancia_km: 1 }, { name: 'uq_recorde', unique: true });
 
-// um treino planejado é cumprido por no máximo um treino
 indice('treinos', { id_treino_planejado: 1 }, {
   name: 'uq_treino_planejado',
   unique: true,
   partialFilterExpression: { id_treino_planejado: { $type: 'int' } },
 });
 
-// uma inscrição ativa por prova (cancelar libera nova inscrição)
 indice('inscricoes', { id_corredor: 1, id_prova: 1 }, {
   name: 'uq_inscricao_ativa',
   unique: true,
   partialFilterExpression: { status: { $in: ['Inscrito', 'Confirmado', 'Concluído'] } },
 });
 
-// Apoio às consultas e aos relatórios.
 indice('treinos', { id_corredor: 1, data_treino: -1 }, { name: 'idx_treino_corredor_data' });
 indice('treinos', { id_plano: 1 }, { name: 'idx_treino_plano' });
 indice('treinos', { id_percurso: 1 }, { name: 'idx_treino_percurso' });

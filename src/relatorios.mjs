@@ -1,23 +1,16 @@
-// Os quatro relatórios. Cada um é UM pipeline de agregação, executado no
-// servidor — nenhuma soma ou média é feita em JavaScript.
-// Parâmetros de todos: corredor, data inicial, data final.
 import { agregar, hoje, isoDe, paraData } from './db.mjs';
 import { juntarTextos, normalizarData, traduzirErro } from './crud.mjs';
 import * as ui from './ui.mjs';
 
-// data dentro do período, para usar em $filter / $cond
 const noPeriodo = (campo, de, ate) => ({ $and: [{ $gte: [campo, de] }, { $lte: [campo, ate] }] });
 
-// divisão que devolve null quando o divisor é zero (o CASE WHEN ... = 0 THEN NULL)
 const dividirOuNulo = (dividendo, divisor, casas) => ({
   $cond: [{ $eq: [divisor, 0] }, null, { $round: [{ $divide: [dividendo, divisor] }, casas] }],
 });
 
-// R1 — Aderência ao plano: planos × treinadores × cronograma (embutido) × treinos
 const R1_ADERENCIA = (idCorredor, de, ate) => [
   { $match: { id_corredor: idCorredor } },
   { $lookup: { from: 'treinadores', localField: 'id_treinador', foreignField: '_id', as: 'tr' } },
-  // o realizado: treinos do corredor ligados ao plano, no período
   {
     $lookup: {
       from: 'treinos',
@@ -30,7 +23,6 @@ const R1_ADERENCIA = (idCorredor, de, ate) => [
       as: 'realizado',
     },
   },
-  // o prescrito: itens do próprio cronograma que caem no período
   {
     $set: {
       prescrito: { $filter: { input: '$cronograma', cond: noPeriodo('$$this.data_planejada', de, ate) } },
@@ -56,7 +48,6 @@ const R1_ADERENCIA = (idCorredor, de, ate) => [
       prescritas: '$prescritas',
       cumpridas: '$cumpridas',
       perdidas: '$perdidas',
-      // plano sem cronograma fica sem aderência
       aderencia_pct: dividirOuNulo({ $multiply: ['$cumpridas', 100] }, '$prescritas', 0),
       km_previsto: '$km_previsto',
       km_realizado: '$km_realizado',
@@ -64,14 +55,11 @@ const R1_ADERENCIA = (idCorredor, de, ate) => [
       pace_medio_seg: dividirOuNulo('$duracao_total_seg', '$km_realizado', 0),
     },
   },
-  // null fica por último na ordem decrescente (o NULLS LAST)
   { $sort: { aderencia_pct: -1, plano: 1 } },
 ];
 
-// R2 — Desgaste dos equipamentos: equipamentos × treinos (com o array embutido)
 const R2_DESGASTE = (idCorredor, de, ate) => [
   { $match: { id_corredor: idCorredor } },
-  // cada uso do equipamento: um item do array "equipamentos" de algum treino
   {
     $lookup: {
       from: 'treinos',
@@ -116,14 +104,12 @@ const R2_DESGASTE = (idCorredor, de, ate) => [
   { $sort: { desgaste_pct: -1, equipamento: 1 } },
 ];
 
-// R3 — Desempenho em provas: inscrições × provas × planos × recordes × treinos
 const R3_PROVAS = (idCorredor, de, ate) => [
   { $match: { id_corredor: idCorredor, status: { $ne: 'Cancelado' } } },
   { $lookup: { from: 'provas', localField: 'id_prova', foreignField: '_id', as: 'pv' } },
   { $unwind: '$pv' },
   { $match: { 'pv.data_prova': { $gte: de, $lte: ate } } },
   { $lookup: { from: 'planos', localField: 'id_plano', foreignField: '_id', pipeline: [{ $project: { nome: 1 } }], as: 'pl' } },
-  // km treinados no plano de preparação até o dia da prova (sem plano, nada)
   {
     $lookup: {
       from: 'treinos',
@@ -137,7 +123,6 @@ const R3_PROVAS = (idCorredor, de, ate) => [
       as: 'preparacao',
     },
   },
-  // o recorde do corredor na distância da prova
   {
     $lookup: {
       from: 'recordes',
@@ -182,7 +167,6 @@ const R3_PROVAS = (idCorredor, de, ate) => [
   },
 ];
 
-// R4 — Uso e rendimento por percurso: percursos × treinos × tipos de treino
 const R4_PERCURSOS = (idCorredor, de, ate) => [
   { $match: { id_corredor: idCorredor } },
   {
@@ -208,7 +192,6 @@ const R4_PERCURSOS = (idCorredor, de, ate) => [
       as: 't',
     },
   },
-  // só percursos usados no período (o JOIN interno da Fase 1)
   { $match: { 't.0': { $exists: true } } },
   { $set: { km_total: { $round: [{ $sum: '$t.distancia_km' }, 2] } } },
   {
@@ -223,7 +206,6 @@ const R4_PERCURSOS = (idCorredor, de, ate) => [
       melhor_pace_seg: { $min: '$t.pace' },
       esforco_medio: { $round: [{ $avg: '$t.percepcao_esforco' }, 1] },
       ultimo_uso: { $max: '$t.data_treino' },
-      // o STRING_AGG(DISTINCT ... ORDER BY ...)
       tipos_praticados: juntarTextos({ $sortArray: { input: { $setUnion: ['$t.tipo'] }, sortBy: 1 } }),
     },
   },

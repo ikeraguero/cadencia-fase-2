@@ -1,5 +1,3 @@
-// Conexão, execução e transações. Como na Fase 1, este módulo não conhece
-// consulta alguma: os filtros e pipelines ficam nos módulos que os usam.
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -10,7 +8,6 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const DIR_BANCO = join(RAIZ, 'banco');
 export const SCRIPTS_BANCO = ['01_criacao.js', '02_carga.js', '03_views.js'];
 
-// lê o .env sem precisar do pacote dotenv
 const arquivoEnv = join(RAIZ, '.env');
 if (existsSync(arquivoEnv)) {
   for (const linha of readFileSync(arquivoEnv, 'utf8').split('\n')) {
@@ -39,7 +36,6 @@ export async function encerrar() {
   await cliente.close();
 }
 
-// executa um pipeline de agregação e devolve todos os documentos
 export async function agregar(nomeColecao, pipeline, sessao) {
   return db.collection(nomeColecao).aggregate(pipeline, { session: sessao }).toArray();
 }
@@ -48,7 +44,6 @@ export async function agregarUm(nomeColecao, pipeline, sessao) {
   return (await agregar(nomeColecao, pipeline, sessao))[0] ?? null;
 }
 
-// Substitui o SERIAL: reserva "quantos" ids seguidos e devolve o primeiro.
 export async function proximoId(nomeContador, sessao, quantos = 1) {
   const contador = await db.collection('contadores').findOneAndUpdate(
     { _id: nomeContador },
@@ -58,8 +53,6 @@ export async function proximoId(nomeContador, sessao, quantos = 1) {
   return contador.seq - quantos + 1;
 }
 
-// Transação multi-documento: qualquer erro dentro de corpo desfaz tudo
-// (o equivalente ao BEGIN / COMMIT / ROLLBACK da Fase 1).
 export async function emTransacao(corpo) {
   const sessao = cliente.startSession();
   try {
@@ -72,9 +65,6 @@ export async function emTransacao(corpo) {
     await sessao.endSession();
   }
 }
-
-// ─── Datas ────────────────────────────────────────────────────────────────────
-// Datas são gravadas como BSON Date à meia-noite UTC; na tela, como DD/MM/AAAA.
 
 export function paraData(iso) {
   return iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00Z`) : null;
@@ -93,9 +83,6 @@ export function isoDe(data) {
   return data instanceof Date ? data.toISOString().slice(0, 10) : data ?? null;
 }
 
-// ─── Scripts de banco/ ────────────────────────────────────────────────────────
-// Rodam no mongosh: no instalado na máquina, se houver; senão, no do contêiner.
-
 function mongoshLocal() {
   const r = spawnSync('mongosh', ['--version'], { stdio: 'ignore' });
   return !r.error && r.status === 0;
@@ -109,7 +96,6 @@ function conteinerNoAr() {
 }
 
 export function executarScript(nomeArquivo) {
-  // "hoje" vai junto para que a carga use a data local, e não a do contêiner (UTC)
   const preambulo = `var HOJE_ISO = '${isoDe(hoje())}'; var NOME_BANCO = '${NOME_BANCO}';`;
   let comando;
   let argumentos;

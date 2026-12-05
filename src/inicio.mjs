@@ -1,7 +1,6 @@
 import { agregar, agregarUm, diasDepois, hoje } from './db.mjs';
 import * as ui from './ui.mjs';
 
-// soma condicional: o SUM(...) FILTER (WHERE ...) da Fase 1
 const somaSe = (condicao, valor) => ({ $sum: { $cond: [condicao, valor, 0] } });
 
 const RESUMO_DA_SEMANA = (idCorredor, dataHoje) => {
@@ -22,7 +21,6 @@ const RESUMO_DA_SEMANA = (idCorredor, dataHoje) => {
   ];
 };
 
-// o cronograma está embutido nos planos: $unwind abre um documento por treino planejado
 const PROXIMOS_TREINOS = (idCorredor, dataHoje) => [
   { $match: { id_corredor: idCorredor } },
   { $unwind: '$cronograma' },
@@ -45,7 +43,6 @@ const PROXIMOS_TREINOS = (idCorredor, dataHoje) => [
   },
 ];
 
-// lê da view vw_equipamento_uso
 const DESGASTE_DOS_TENIS = (idCorredor) => [
   { $match: { id_corredor: idCorredor, aposentado: false, tipo: 'Tênis' } },
   { $sort: { desgaste_pct: -1 } },

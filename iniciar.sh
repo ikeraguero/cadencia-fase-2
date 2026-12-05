@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-#
-# Cadência — Fase 2 · inicialização completa em um comando.
-#
-#   ./iniciar.sh
-#
-# O script cuida de tudo: sobe o MongoDB, instala as dependências, cria as
-# coleções, carrega os dados e abre a aplicação.
-#
-# Opções:
-#   ./iniciar.sh              prepara o que faltar e abre a aplicação
-#   ./iniciar.sh --recriar    apaga e recria o banco (combina com as demais)
-#   ./iniciar.sh --preparar   só prepara o ambiente, não abre a aplicação
-#   ./iniciar.sh --parar      encerra o contêiner do banco
-#   ./iniciar.sh --mongosh    abre um mongosh conectado ao banco
-#   ./iniciar.sh --ajuda      mostra esta ajuda
-
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -34,8 +18,8 @@ falhar()  { printf '\n  %s✖ %s%s\n\n' "$VERMELHO" "$1" "$FIM" >&2; exit 1; }
 BANCO=cadencia
 CONTEINER=cadencia-mongo
 
-ACAO=abrir       # abrir | preparar | parar | mongosh
-RECRIAR=nao      # --recriar combina com qualquer uma das ações acima
+ACAO=abrir
+RECRIAR=nao
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -44,7 +28,22 @@ while [ $# -gt 0 ]; do
     --parar)    ACAO=parar ;;
     --mongosh)  ACAO=mongosh ;;
     --ajuda|-h|--help)
-      awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "${BASH_SOURCE[0]}"
+      cat <<'AJUDA'
+Cadência — Fase 2 · inicialização completa em um comando.
+
+  ./iniciar.sh
+
+O script cuida de tudo: sobe o MongoDB, instala as dependências, cria as
+coleções, carrega os dados e abre a aplicação.
+
+Opções:
+  ./iniciar.sh              prepara o que faltar e abre a aplicação
+  ./iniciar.sh --recriar    apaga e recria o banco (combina com as demais)
+  ./iniciar.sh --preparar   só prepara o ambiente, não abre a aplicação
+  ./iniciar.sh --parar      encerra o contêiner do banco
+  ./iniciar.sh --mongosh    abre um mongosh conectado ao banco
+  ./iniciar.sh --ajuda      mostra esta ajuda
+AJUDA
       exit 0 ;;
     *) falhar "Opção desconhecida: $1 — use --ajuda" ;;
   esac
@@ -57,7 +56,6 @@ docker_disponivel() {
   tem docker && docker info >/dev/null 2>&1
 }
 
-# "docker compose" (v2) ou "docker-compose" (v1)
 compose() {
   if docker compose version >/dev/null 2>&1; then
     CADENCIA_PORT="$PORTA" docker compose "$@"
@@ -71,7 +69,6 @@ porta_ocupada() {
   return 1
 }
 
-# porta da MONGO_URI gravada no .env (vazio se não houver)
 porta_do_env() {
   [ -f .env ] || return 0
   grep -E '^MONGO_URI=' .env | sed -E 's#^MONGO_URI=mongodb://[^/:]+:([0-9]+).*#\1#' | tr -d '[:space:]' || true
@@ -81,12 +78,10 @@ conteiner_existe() {
   docker ps -a --format '{{.Names}}' | grep -qx "$CONTEINER"
 }
 
-# porta do host em que o contêiner já criado publica o 27017
 porta_do_conteiner() {
   docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{(index $b 0).HostPort}}{{end}}' "$CONTEINER" 2>/dev/null
 }
 
-# --parar
 if [ "$ACAO" = parar ]; then
   if docker_disponivel && conteiner_existe; then
     PORTA="$(porta_do_conteiner)"
@@ -102,7 +97,6 @@ printf '\n%s╔═════════════════════�
 printf '%s║  Cadência — Fase 2 (MongoDB) · preparando o ambiente          ║%s\n' "$NEGRITO" "$FIM"
 printf '%s╚══════════════════════════════════════════════════════════════╝%s\n' "$NEGRITO" "$FIM"
 
-# 1. Node.js
 etapa "1/6  Node.js"
 tem node || falhar "Node.js não encontrado. Instale a versão 18 ou superior: https://nodejs.org
      Passo a passo por sistema no README.md, seção \"Como executar\"."
@@ -112,13 +106,11 @@ MAIOR="${VERSAO_NODE#v}"; MAIOR="${MAIOR%%.*}"
 [ "$MAIOR" -ge 18 ] || falhar "Node.js $VERSAO_NODE é antigo demais. É preciso a versão 18 ou superior."
 ok "Node.js $VERSAO_NODE"
 
-# 2. Banco de dados
 etapa "2/6  Banco de dados (MongoDB)"
 
 PORTA=27017
 MODO=''
 
-# O contêiner do projeto já foi criado antes: liga de novo, na mesma porta.
 if docker_disponivel && conteiner_existe; then
   PORTA="$(porta_do_conteiner)"
   PORTA="${PORTA:-27017}"
@@ -128,7 +120,6 @@ if docker_disponivel && conteiner_existe; then
   ok "Contêiner '$CONTEINER' no ar (porta $PORTA)"
 fi
 
-# Um .env que aponta para um MongoDB que já responde (instalação local).
 if [ -z "$MODO" ] && [ -n "$(porta_do_env)" ] && porta_ocupada "$(porta_do_env)"; then
   PORTA="$(porta_do_env)"
   MODO=existente
@@ -136,7 +127,6 @@ if [ -z "$MODO" ] && [ -n "$(porta_do_env)" ] && porta_ocupada "$(porta_do_env)"
 fi
 
 if [ -z "$MODO" ] && docker_disponivel; then
-  # Escolhe uma porta livre: 27017 se estiver desocupada, senão 27018.
   if porta_ocupada 27017; then
     PORTA=27018
     detalhe "A porta 27017 já está em uso; o contêiner usará a 27018."
@@ -150,7 +140,6 @@ if [ -z "$MODO" ] && docker_disponivel; then
 fi
 
 if [ -z "$MODO" ]; then
-  # Sem Docker: tenta o MongoDB instalado na máquina.
   if porta_ocupada 27017; then
     PORTA=27017
     MODO=local
@@ -162,7 +151,6 @@ if [ -z "$MODO" ]; then
   fi
 fi
 
-# 3. Arquivo .env
 etapa "3/6  Configuração"
 
 if [ ! -f .env ] || [ "$MODO" = docker ]; then
@@ -176,7 +164,6 @@ else
   ok ".env preservado"
 fi
 
-# 4. Dependências
 etapa "4/6  Dependências"
 
 if [ -d node_modules/mongodb ] && [ node_modules -nt package.json ]; then
@@ -188,7 +175,6 @@ else
   ok "Dependências instaladas"
 fi
 
-# 5. Conexão (na primeira vez o replica set leva alguns segundos para eleger o primário)
 etapa "5/6  Conexão"
 
 ESTADO=''
@@ -209,7 +195,6 @@ case "$ESTADO" in
     falhar "O banco não respondeu a tempo. Veja os registros com: docker compose logs" ;;
 esac
 
-# 6. Coleções e dados
 etapa "6/6  Coleções e dados"
 
 if [ "$RECRIAR" = sim ]; then

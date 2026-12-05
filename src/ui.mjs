@@ -64,20 +64,16 @@ export const cor = {
 };
 
 const ROTULOS = {
-  // pessoas
   nome: 'Nome', email: 'E-mail', sexo: 'Sexo', idade: 'Idade',
   data_nascimento: 'Nascimento', contato: 'Contato', cref: 'CREF',
   assessoria: 'Assessoria', especialidade: 'Especialidade',
   meta_distancia_km: 'Meta', meta_tempo_seg: 'Tempo-alvo',
-  // percursos
   percurso: 'Percurso', terreno: 'Piso', ganho_elevacao_m: 'Subida',
   cidade: 'Cidade', referencia: 'Partida',
-  // equipamentos
   equipamento: 'Equipamento', tipo: 'Tipo', marca: 'Marca', modelo: 'Modelo',
   vida_util_km: 'Dura até', km_acumulados: 'Já rodou', desgaste_pct: 'Uso',
   km_restantes: 'Restam', treinos_realizados: 'Treinos', ultimo_uso: 'Último uso',
   situacao: 'Situação', data_aquisicao: 'Comprado em', km_atribuidos: 'Distância',
-  // treinos e planos
   plano: 'Plano', treinador: 'Treinador', objetivo: 'Objetivo',
   data_inicio: 'Começa', data_fim: 'Termina', treinos: 'Treinos',
   treinos_planejados: 'Planejados', tipo_treino: 'Treino', intensidade: 'Intensidade',
@@ -87,7 +83,6 @@ const ROTULOS = {
   pace_alvo_seg: 'Ritmo-alvo', distancia_alvo_km: 'Meta do dia',
   km_realizado: 'Feito', km_previsto: 'Previsto', percepcao_esforco: 'Esforço',
   esforco_medio: 'Esforço', equipamentos: 'Equipamentos', status: 'Situação',
-  // provas
   prova: 'Prova', data_prova: 'Data', local: 'Local', organizador: 'Organizador',
   inscritos: 'Inscritos', numero_peito: 'Peito', categoria: 'Categoria',
   valor_pago: 'Valor', tempo_liquido_seg: 'Tempo', colocacao_geral: 'Lugar',
@@ -95,7 +90,6 @@ const ROTULOS = {
   km_preparacao: 'Treinado', recorde_distancia_seg: 'Recorde',
   diferenca_recorde_seg: 'Diferença', e_recorde: 'É recorde',
   melhor_tempo_seg: 'Melhor tempo', data_registro: 'Quando', ativo: 'Ativo',
-  // relatórios
   prescritas: 'Previstas', cumpridas: 'Feitas', perdidas: 'Perdidas',
   aderencia_pct: 'Cumprimento', volume_pct: 'Volume', alerta: 'Aviso',
   km_periodo: 'No período', treinos_periodo: 'Treinos', km_total: 'Total',
@@ -178,7 +172,6 @@ export function dataBr(valor) {
   if (!valor) {
     return '—';
   }
-  // o MongoDB devolve as datas como Date (meia-noite UTC)
   const texto = valor instanceof Date ? valor.toISOString().slice(0, 10) : String(valor).slice(0, 10);
   const [a, m, d] = texto.split('-');
   return d ? `${d}/${m}/${a}` : texto;
@@ -211,7 +204,6 @@ function formatarCelula(coluna, valor) {
     return 'R$ ' + numeroBr(valor, 2, false);
   }
   if (/^km_|_km$/.test(coluna)) {
-    // 14 km em vez de 14,00 km
     return numeroBr(valor, 2);
   }
   if (typeof valor === 'number' || /^-?\d+\.\d+$/.test(String(valor))) {
@@ -239,7 +231,6 @@ export function tabela(linhas, { vazio = 'Nenhum registro encontrado.', numerada
     console.log('\n   ' + cor.fraco(vazio));
     return;
   }
-  // documentos não precisam ter todos os campos: as colunas são a união das chaves
   let colunas = [...new Set(linhas.flatMap((linha) => Object.keys(linha)))];
   const semChaves = colunas.filter((c) => !/^_?id(_|$)/.test(c));
   if (semChaves.length > 0) {

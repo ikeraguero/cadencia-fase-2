@@ -1,5 +1,3 @@
-// Processos de negócio. Os que mexem em mais de um documento rodam numa
-// transação multi-documento (emTransacao), como na Fase 1.
 import {
   agregar, agregarUm, colecao, diasDepois, emTransacao, hoje, isoDe, paraData, proximoId,
 } from './db.mjs';
@@ -30,9 +28,6 @@ async function lerPeriodo() {
   return [paraData(de), paraData(ate)];
 }
 
-// ─── Registrar treino ─────────────────────────────────────────────────────────
-
-// treinos planejados em aberto, de todos os planos do corredor
 const PLANEJADOS_EM_ABERTO = (idCorredor, dataHoje) => [
   { $match: { id_corredor: idCorredor } },
   { $unwind: '$cronograma' },
@@ -55,7 +50,6 @@ const PLANEJADOS_EM_ABERTO = (idCorredor, dataHoje) => [
   },
 ];
 
-// um treino planejado, achatado e com o id do plano que o contém
 const BUSCAR_PLANEJADO = (idPlanejado, idCorredor) => [
   { $match: { id_corredor: idCorredor, 'cronograma.id_treino_planejado': idPlanejado } },
   { $unwind: '$cronograma' },
@@ -63,11 +57,9 @@ const BUSCAR_PLANEJADO = (idPlanejado, idCorredor) => [
   { $replaceWith: { $mergeObjects: ['$cronograma', { id_plano: '$_id' }] } },
 ];
 
-// "$" posicional: altera só o item do cronograma que casou com o filtro
 const PLANEJADO = (idPlanejado) => ({ 'cronograma.id_treino_planejado': idPlanejado });
 const MUDAR_STATUS_PLANEJADO = (status) => ({ $set: { 'cronograma.$.status': status } });
 
-// distâncias em que vale recorde, com 2% de tolerância
 const DISTANCIAS_OFICIAIS = [5, 10, 21.0975, 42.195];
 
 function distanciaOficial(km) {
@@ -78,7 +70,6 @@ function distanciaOficial(km) {
 
 const RECORDE_DA_DISTANCIA = (idCorredor, distancia) => ({ id_corredor: idCorredor, distancia_km: distancia });
 
-// só troca o recorde se a marca nova for melhor (o WHERE do ON CONFLICT DO UPDATE)
 const RECORDE_PIOR_QUE = (idRecorde, tempo) => ({ _id: idRecorde, melhor_tempo_seg: { $gt: tempo } });
 const NOVA_MARCA = (tempo, data, idProva) => ({
   $set: { melhor_tempo_seg: tempo, data_registro: data, id_prova: idProva },
@@ -107,7 +98,6 @@ async function promoverRecorde(sessao, idCorredor, idProva, distancia, tempo, da
   return { promovido: r.modifiedCount === 1, anterior: anterior.melhor_tempo_seg };
 }
 
-// lê da view vw_equipamento_uso
 const ALERTAS_VIDA_UTIL = (idsEquipamentos) => [
   { $match: { id_equipamento: { $in: idsEquipamentos }, desgaste_pct: { $gte: 80 }, aposentado: false } },
 ];
@@ -141,7 +131,6 @@ async function registrarTreino(ctx) {
     paraData(normalizarData(await ui.perguntar('Quando você correu?', ui.dataBr(sugestaoData)))) ??
     sugestaoData;
 
-  // se veio do cronograma, tipo/percurso/plano vêm do treino planejado
   const idTipo = planejado
     ? planejado.id_tipo_treino
     : await ui.escolher('Que tipo de treino foi?', await buscarOpcoes('tipo_treino'));
@@ -213,8 +202,6 @@ async function registrarTreino(ctx) {
 
   try {
     const resumo = await emTransacao(async (sessao) => {
-      // O treino já nasce com os equipamentos embutidos: o que na Fase 1 eram
-      // um INSERT em treino e N INSERTs em treino_equipamento é um documento só.
       const treino = {
         _id: await proximoId('treinos', sessao),
         id_corredor: ctx.corredorId,
@@ -239,7 +226,6 @@ async function registrarTreino(ctx) {
         );
       }
 
-      // recorde só em distância oficial
       let recorde = null;
       const oficial = distanciaOficial(distancia);
       if (oficial) {
@@ -278,9 +264,6 @@ async function registrarTreino(ctx) {
   }
 }
 
-// ─── Consultar e apagar treinos ───────────────────────────────────────────────
-
-// lê da view vw_treino_completo e resolve os nomes dos equipamentos embutidos
 const LISTAR_TREINOS = (idCorredor, de, ate) => [
   { $match: { id_corredor: idCorredor, data_treino: { $gte: de, $lte: ate } } },
   { $lookup: { from: 'equipamentos', localField: 'equipamentos.id_equipamento', foreignField: '_id', as: 'eq' } },
@@ -324,7 +307,6 @@ async function excluirTreino(ctx) {
 
   await emTransacao(async (sessao) => {
     const treino = await colecao('treinos').findOne({ _id: escolhido.id_treino }, { session: sessao });
-    // reabre o treino planejado antes de apagar
     if (treino?.id_treino_planejado) {
       await colecao('planos').updateOne(
         PLANEJADO(treino.id_treino_planejado),
@@ -332,17 +314,11 @@ async function excluirTreino(ctx) {
         { session: sessao },
       );
     }
-    // os equipamentos estão embutidos: saem junto com o documento
     await colecao('treinos').deleteOne({ _id: escolhido.id_treino }, { session: sessao });
   });
   ui.sucesso('Treino apagado. Se ele vinha do cronograma, o dia voltou a ficar pendente.');
 }
 
-// ─── Montar cronograma ────────────────────────────────────────────────────────
-
-// Acrescenta os itens ao cronograma em uma única atualização do documento do
-// plano. O filtro roda no servidor, contra o data_fim atual do plano: itens
-// depois do fim do plano são descartados (o NOT EXISTS da Fase 1).
 const GERAR_CRONOGRAMA = (itens) => [
   {
     $set: {
@@ -364,12 +340,10 @@ const GERAR_CRONOGRAMA = (itens) => [
 
 const TAMANHO_DO_CRONOGRAMA = { projection: { n: { $size: '$cronograma' } } };
 
-// semanas × semana-tipo: o CROSS JOIN de generate_series com UNNEST da Fase 1
 function expandirSemanaTipo(inicio, semanas, progressao, modelo) {
   const itens = [];
   for (let n = 0; n < semanas; n++) {
     for (const m of modelo) {
-      // avança até o primeiro dia-da-semana pedido, depois soma as semanas
       const deslocamento = ((m.dia - inicio.getUTCDay() + 7) % 7) + n * 7;
       itens.push({
         id_percurso: m.idPercurso ?? null,
@@ -405,7 +379,6 @@ async function montarCronograma(ctx) {
   ui.info('A cada semana o volume pode subir um pouco. 0 mantém tudo igual.');
   const progressao = Number(await ui.perguntar('Aumento por semana (%)', '5')) || 0;
 
-  // Semana-tipo
   const tipos = await buscarOpcoes('tipo_treino');
   const percursos = await buscarOpcoes('percurso', ctx.corredorId);
   const modelo = [];
@@ -453,7 +426,6 @@ async function montarCronograma(ctx) {
   try {
     const itens = expandirSemanaTipo(inicio, semanas, progressao, modelo);
     const criadas = await emTransacao(async (sessao) => {
-      // reserva um bloco de ids para os novos treinos planejados
       const primeiro = await proximoId('treinos_planejados', sessao, itens.length);
       const comIds = itens.map((item, i) => ({ id_treino_planejado: primeiro + i, ...item }));
       const planos = colecao('planos');
@@ -473,8 +445,6 @@ async function montarCronograma(ctx) {
     ui.erro(traduzirErro(e));
   }
 }
-
-// ─── Acompanhar o cronograma ──────────────────────────────────────────────────
 
 const LISTAR_CRONOGRAMA = (idCorredor, de, ate) => [
   { $match: { id_corredor: idCorredor } },
@@ -510,7 +480,6 @@ const LISTAR_CRONOGRAMA = (idCorredor, de, ate) => [
   },
 ];
 
-// itens vencidos, em aberto e sem treino que os cumpra
 const VENCIDO_SEM_TREINO = (dataHoje, comTreino) => ({
   status: 'Prescrita',
   data_planejada: { $lt: dataHoje },
@@ -525,7 +494,6 @@ const CONTAR_VENCIDAS = (idCorredor, criterio) => [
   { $count: 'n' },
 ];
 
-// arrayFilters: altera, em todos os planos do corredor, só os itens que casam
 const comPrefixo = (prefixo, criterio) =>
   Object.fromEntries(Object.entries(criterio).map(([campo, valor]) => [`${prefixo}.${campo}`, valor]));
 
@@ -583,8 +551,6 @@ async function alterarStatusPlanejado(ctx) {
   ui.sucesso(`Pronto, o treino de ${ui.dataBr(escolhida.data_planejada)} agora está como "${status}".`);
 }
 
-// ─── Inscrever em prova ───────────────────────────────────────────────────────
-
 const INSCRICAO_ATIVA_NA_PROVA = (idCorredor, idProva) => ({
   id_corredor: idCorredor,
   id_prova: idProva,
@@ -631,7 +597,6 @@ async function inscreverProva(ctx) {
   }
 
   try {
-    // o índice único parcial uq_inscricao_ativa recusa uma segunda inscrição ativa
     await colecao('inscricoes').insertOne({
       _id: await proximoId('inscricoes'),
       id_corredor: ctx.corredorId,
@@ -651,8 +616,6 @@ async function inscreverProva(ctx) {
     ui.erro(traduzirErro(e));
   }
 }
-
-// ─── Registrar o resultado da prova ───────────────────────────────────────────
 
 const PROVAS_AGUARDANDO_RESULTADO = (idCorredor, dataHoje) => [
   { $match: { id_corredor: idCorredor, status: { $in: ['Inscrito', 'Confirmado'] } } },
@@ -747,8 +710,6 @@ async function registrarResultado(ctx) {
   }
 }
 
-// ─── Consultar e cancelar inscrições ──────────────────────────────────────────
-
 const COLUNAS_DA_INSCRICAO = {
   _id: 0,
   id_inscricao: '$_id',
@@ -790,7 +751,6 @@ const LISTAR_INSCRICOES_CANCELAVEIS = (idCorredor, dataHoje) => [
   { $project: COLUNAS_DA_INSCRICAO },
 ];
 
-// cancelar não apaga o documento, só o tira do índice único parcial
 const CANCELAR_INSCRICAO = { $set: { status: 'Cancelado' } };
 
 async function listarInscricoes(ctx) {
@@ -812,8 +772,6 @@ async function cancelarInscricao(ctx) {
   await colecao('inscricoes').updateOne({ _id: escolhida.id_inscricao }, CANCELAR_INSCRICAO);
   ui.sucesso('Inscrição cancelada. Você pode se inscrever nessa prova de novo quando quiser.');
 }
-
-// ─── Menus ────────────────────────────────────────────────────────────────────
 
 export async function menuTreinos(ctx) {
   for (;;) {

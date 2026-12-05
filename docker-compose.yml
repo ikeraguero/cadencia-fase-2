@@ -1,5 +1,3 @@
-# MongoDB em replica set de um nó só: é o que habilita transações multi-documento.
-# CADENCIA_PORT muda a porta do host (o iniciar.sh escolhe sozinho).
 services:
   mongo:
     image: mongo:8.2
@@ -9,10 +7,8 @@ services:
       - "${CADENCIA_PORT:-27017}:27017"
     volumes:
       - cadencia-dados:/data/db
-      # os scripts de banco/ ficam visíveis ao mongosh de dentro do contêiner
       - ./banco:/banco:ro
     healthcheck:
-      # inicia o replica set na primeira vez; depois só confere se está de pé
       test:
         - CMD
         - mongosh

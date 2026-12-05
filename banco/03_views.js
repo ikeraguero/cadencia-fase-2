@@ -1,24 +1,12 @@
-// Cadência — Fase 2: views (executar com mongosh, depois do 01_criacao.js)
-//
-//   mongosh "mongodb://localhost:27017/?directConnection=true" --file banco/03_views.js
-//
-// Equivale ao sql/03_views.sql. No MongoDB uma view é um pipeline de agregação
-// gravado no banco: é consultada como uma coleção (find/aggregate), mas é
-// somente leitura e recalculada a cada consulta, como uma VIEW do SQL.
-
 const banco = db.getSiblingDB(typeof NOME_BANCO !== 'undefined' ? NOME_BANCO : 'cadencia');
 
 banco.getCollection('vw_treino_completo').drop();
 banco.getCollection('vw_equipamento_uso').drop();
 
-// vw_treino_completo — treino com corredor, tipo, plano, treinador, percurso e
-// treino planejado resolvidos, e o pace calculado. Cada $lookup faz o papel de
-// um JOIN; os LEFT JOIN da Fase 1 são os $lookup cujo resultado pode vir vazio.
 banco.createView('vw_treino_completo', 'treinos', [
   { $lookup: { from: 'corredores', localField: 'id_corredor', foreignField: '_id', as: 'c' } },
   { $lookup: { from: 'tipos_treino', localField: 'id_tipo_treino', foreignField: '_id', as: 'tt' } },
   { $lookup: { from: 'percursos', localField: 'id_percurso', foreignField: '_id', as: 'pc' } },
-  // o plano traz junto, do seu cronograma, só o treino planejado deste treino
   {
     $lookup: {
       from: 'planos',
@@ -76,8 +64,6 @@ banco.createView('vw_treino_completo', 'treinos', [
 ]);
 print('  view vw_treino_completo');
 
-// vw_equipamento_uso — quilometragem acumulada e desgaste de cada equipamento,
-// somando os km lançados nos treinos que o têm no array "equipamentos".
 banco.createView('vw_equipamento_uso', 'equipamentos', [
   {
     $lookup: {

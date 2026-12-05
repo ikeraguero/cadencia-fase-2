@@ -1,23 +1,13 @@
-// CRUD das entidades. Cada consulta é uma constante nomeada (um pipeline de
-// agregação), declarada junto da entidade que a usa.
-//
-// Sem chaves estrangeiras no MongoDB, as regras de ON DELETE da Fase 1
-// (CASCADE, SET NULL, RESTRICT) estão escritas em "excluir" de cada entidade
-// e rodam numa transação, junto com a remoção do próprio documento.
 import { agregar, colecao, emTransacao, hoje, isoDe, paraData, proximoId } from './db.mjs';
 import * as ui from './ui.mjs';
 
 const TERRENOS = ['Asfalto', 'Trilha', 'Esteira', 'Pista', 'Areia', 'Misto'];
 const TIPOS_EQUIPAMENTO = ['Tênis', 'Relógio', 'Cinta cardíaca', 'Vestuário', 'Outro'];
 
-// ─── Expressões reaproveitadas nos pipelines ──────────────────────────────────
-
-// número com vírgula: 21.0975 → "21,0975"
 export const numeroComVirgula = (expr) => ({
   $replaceAll: { input: { $toString: expr }, find: '.', replacement: ',' },
 });
 
-// equivalente ao STRING_AGG(..., ', '): junta um array de textos; vazio → null
 export const juntarTextos = (arrayExpr, separador = ', ') => ({
   $reduce: {
     input: arrayExpr,
@@ -26,7 +16,6 @@ export const juntarTextos = (arrayExpr, separador = ', ') => ({
   },
 });
 
-// $lookup que só traz os _id, para contar com $size (o COUNT(*) da subconsulta)
 export const contarRelacionados = (from, localField, foreignField, as, filtro) => ({
   $lookup: {
     from,
@@ -37,7 +26,6 @@ export const contarRelacionados = (from, localField, foreignField, as, filtro) =
   },
 });
 
-// idade em anos completos (o DATE_PART('year', AGE(...)) da Fase 1)
 const idadeEm = (campo, dataRef) => ({
   $cond: [
     { $eq: [campo, null] },
@@ -55,8 +43,6 @@ const idadeEm = (campo, dataRef) => ({
     },
   ],
 });
-
-// ─── Listas de escolha (os <select> das telas) ────────────────────────────────
 
 export const OPCOES = {
   treinador: {
@@ -129,13 +115,9 @@ export function buscarOpcoes(nome, idCorredor) {
   return agregar(lista.colecao, lista.pipeline(idCorredor));
 }
 
-// Erro de regra de integridade (o equivalente ao ON DELETE RESTRICT).
 export class ErroDeIntegridade extends Error {}
 
-// ─── Entidades ────────────────────────────────────────────────────────────────
-
 export const ENTIDADES = {
-  // O perfil do corredor é editado em "Minha conta" (conta.mjs).
   corredor: {
     titulo: 'Corredores',
     colecao: 'corredores',
@@ -158,7 +140,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // ON DELETE CASCADE em tudo o que pertence ao corredor
     async excluir(id, sessao) {
       for (const nome of ['treinos', 'inscricoes', 'recordes', 'planos', 'percursos', 'equipamentos']) {
         await colecao(nome).deleteMany({ id_corredor: id }, { session: sessao });
@@ -197,7 +178,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // plano.id_treinador: ON DELETE SET NULL
     async excluir(id, sessao) {
       await colecao('planos').updateMany(
         { id_treinador: id },
@@ -219,7 +199,6 @@ export const ENTIDADES = {
     ],
     listar: () => [
       contarRelacionados('treinos', '_id', 'id_tipo_treino', 'treinos'),
-      // quantos itens de cronograma, em todos os planos, usam este tipo
       {
         $lookup: {
           from: 'planos',
@@ -249,7 +228,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // treino e treino planejado: ON DELETE RESTRICT
     async excluir(id, sessao) {
       const emTreinos = await colecao('treinos').countDocuments({ id_tipo_treino: id }, { session: sessao });
       const emCronogramas = await colecao('planos').countDocuments(
@@ -297,7 +275,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // treino.id_percurso e treino_planejado.id_percurso: ON DELETE SET NULL
     async excluir(id, sessao) {
       await colecao('treinos').updateMany(
         { id_percurso: id },
@@ -316,7 +293,6 @@ export const ENTIDADES = {
   equipamento: {
     titulo: 'Meus tênis e equipamentos',
     colecao: 'equipamentos',
-    // a listagem lê da view, que já soma os km lançados nos treinos
     colecaoListagem: 'vw_equipamento_uso',
     id: 'id_equipamento',
     escopoCorredor: true,
@@ -346,7 +322,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // os treinos em que o equipamento aparece, a partir do array embutido
     historico: (idEquipamento) => [
       { $match: { 'equipamentos.id_equipamento': idEquipamento } },
       { $unwind: '$equipamentos' },
@@ -364,7 +339,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // treino_equipamento: ON DELETE CASCADE — o vínculo sai do array de cada treino
     async excluir(id, sessao) {
       await colecao('treinos').updateMany(
         { 'equipamentos.id_equipamento': id },
@@ -394,7 +368,6 @@ export const ENTIDADES = {
     colecao: 'planos',
     id: 'id_plano',
     escopoCorredor: true,
-    // todo plano nasce com o cronograma vazio
     novoDocumento: () => ({ cronograma: [] }),
     campos: [
       { chave: 'id_treinador', rotulo: 'Treinador', tipo: 'fk', opcoes: 'treinador', opcional: true },
@@ -423,8 +396,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // O cronograma vai junto com o documento (era ON DELETE CASCADE).
-    // treino.id_plano, treino.id_treino_planejado e inscricao.id_plano: SET NULL
     async excluir(id, sessao) {
       await colecao('treinos').updateMany(
         { id_plano: id },
@@ -468,7 +439,6 @@ export const ENTIDADES = {
         },
       },
     ],
-    // recorde.id_prova: SET NULL · inscricao.id_prova: CASCADE
     async excluir(id, sessao) {
       await colecao('recordes').updateMany(
         { id_prova: id },
@@ -512,8 +482,6 @@ export const ENTIDADES = {
     },
   },
 };
-
-// ─── Operações genéricas ──────────────────────────────────────────────────────
 
 async function lerCampo(campo, ctx, valorAtual) {
   const atual = valorAtual instanceof Date ? isoDe(valorAtual) : valorAtual;
@@ -583,7 +551,6 @@ async function lerCampo(campo, ctx, valorAtual) {
   }
 }
 
-// aceita DD/MM/AAAA ou AAAA-MM-DD; devolve AAAA-MM-DD
 export function normalizarData(texto) {
   const limpo = String(texto ?? '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) {
@@ -662,7 +629,6 @@ async function excluir(ctx, entidade) {
   }
 }
 
-// nomes dos campos que o validador $jsonSchema recusou
 function camposRecusados(e) {
   const nomes = new Set();
   const visitar = (no) => {
@@ -687,9 +653,9 @@ export function traduzirErro(e) {
     return 'Sem conexão com o MongoDB. Rode ./iniciar.sh ou confira o arquivo .env.';
   }
   switch (e?.code) {
-    case 11000: // índice único violado
+    case 11000:
       return 'Já existe um registro com esse valor — ele precisa ser único.';
-    case 121: { // validador da coleção recusou o documento
+    case 121: {
       const campos = camposRecusados(e);
       return 'Algum valor está fora do permitido' + (campos.length ? ` (${campos.join(', ')}).` : '.');
     }
@@ -739,7 +705,7 @@ export async function menuCadastros(ctx) {
     const escolha = await ui.menu(
       'O que você quer gerenciar?',
       Object.entries(ENTIDADES)
-        .filter(([, e]) => !e.soNaConta) // o perfil fica em "Minha conta"
+        .filter(([, e]) => !e.soNaConta)
         .map(([chave, e]) => ({ valor: chave, rotulo: e.titulo })),
     );
     if (escolha === null) {

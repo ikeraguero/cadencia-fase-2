@@ -5,7 +5,6 @@ import * as ui from './ui.mjs';
 
 const CORREDOR = ENTIDADES.corredor;
 
-// e-mail sem diferenciar maiúsculas: a mesma collation do índice uq_corredor_email
 const SEM_CAIXA = { locale: 'pt', strength: 2 };
 
 const POR_EMAIL = (email) => ({ email });
@@ -22,7 +21,6 @@ const novoCorredor = (id, nome, email, senhaHash) => ({
   meta: null,
 });
 
-// a meta é um subdocumento: os dois campos juntos, ou null
 const ATUALIZAR_PERFIL = (nome, email, sexo, nascimento, metaKm, metaSeg) => ({
   $set: {
     nome,
@@ -142,7 +140,6 @@ export async function menuConta(ctx) {
 
     try {
       if (escolha === 'ver') {
-        // não mostra o hash da senha; a meta aparece em duas colunas
         const { _id, senha_hash, meta, ...eu } = await colecao('corredores').findOne(
           BUSCAR_CORREDOR(ctx.corredorId),
         );
@@ -234,7 +231,6 @@ async function apagarConta(ctx) {
     ui.info('Cancelado.');
     return false;
   }
-  // apaga em cascata, numa transação, tudo o que pertence ao corredor
   await emTransacao((sessao) => CORREDOR.excluir(ctx.corredorId, sessao));
   ui.sucesso('Conta apagada.');
   return true;

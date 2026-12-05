@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// node scripts/banco.mjs status | criar | carregar
-//   criar     roda banco/01_criacao.js, 02_carga.js e 03_views.js
-//   carregar  roda só banco/02_carga.js (recarrega os dados de exemplo)
-//   status    usado pelo iniciar.sh: pronto | vazio | sem-esquema | sem-replica | sem-conexao
 import { SCRIPTS_BANCO, cliente, db, encerrar, executarScript } from '../src/db.mjs';
 
 const acao = process.argv[2] ?? 'criar';
@@ -11,9 +7,6 @@ async function status() {
   try {
     await cliente.connect();
     const ola = await db.admin().command({ hello: 1 });
-    // transações exigem replica set com um primário eleito; "isreplicaset" indica
-    // um mongod iniciado com --replSet que ainda espera o rs.initiate()
-    // (no contêiner, o healthcheck faz isso nos primeiros segundos)
     if (!ola.setName) {
       return ola.isreplicaset ? 'sem-conexao' : 'sem-replica';
     }
